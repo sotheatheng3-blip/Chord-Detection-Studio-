@@ -1,0 +1,6 @@
+{
+  "name": "Fret & Ivory",
+  "description": "Real-time guitar and piano chord indicator with interactive audio feedback, chord progression builder, and audio import analysis.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

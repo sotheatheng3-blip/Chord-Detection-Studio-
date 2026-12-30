@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-display: var(--font-outfit), "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-dm-sans), "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), "IBM Plex Mono", ui-monospace, monospace;
+
+  --color-canvas: #111214;
+  --color-surface: #181a1f;
+  --color-surface-raised: #20232a;
+  --color-line: #2a2e37;
+  --color-line-strong: #393f4b;
+  --color-ink: #f1f2f5;
+  --color-ink-muted: #a0a6b3;
+  --color-ink-subtle: #6f7685;
+  --color-accent: #e5a13d;
+  --color-accent-hover: #f0b254;
+  --color-tone: #5f97de;
+  --color-tone-muted: #263952;
+  --color-signal: #49b07e;
+}
+
+@layer base {
+  html {
+    background-color: #111214;
+    color: #f1f2f5;
+    scroll-behavior: smooth;
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: #111214;
+    color: #f1f2f5;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background-color: rgba(229, 161, 61, 0.3);
+    color: #f8fafc;
+  }
+
+  :focus-visible {
+    outline: 2px solid #e5a13d;
+    outline-offset: 2px;
+  }
+}
+
+/* Custom studio range sliders */
+input[type="range"].studio-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].studio-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: #2e333e;
+}
+
+input[type="range"].studio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #e5a13d;
+  border: 2px solid #181a1f;
+  margin-top: -5px;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+input[type="range"].studio-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+
+input[type="range"].studio-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: #2e333e;
+}
+
+input[type="range"].studio-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #e5a13d;
+  border: 2px solid #181a1f;
+}
+
+/* Subtle custom scrollbars for fretboard & timelines */
+.studio-scroll::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+
+.studio-scroll::-webkit-scrollbar-track {
+  background: #14161a;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb {
+  background: #303540;
+  border-radius: 999px;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb:hover {
+  background: #434a58;
+}
+
+/* Native browser Print / Save as PDF chord sheet mode */
+@media print {
+  @page {
+    size: landscape;
+    margin: 0.4in;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    color-scheme: light !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  #studio-app-shell {
+    display: none !important;
+  }
+
+  #printable-chord-sheet {
+    display: block !important;
+    width: 100% !important;
+    padding: 0 !important;
+  }
+}
