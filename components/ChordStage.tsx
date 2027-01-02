@@ -9,6 +9,10 @@ import {
   Music,
   Waves,
   Sparkles,
+  ArrowLeftRight,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
 } from 'lucide-react';
 import ChordVolumeControl from './ChordVolumeControl';
 import {
@@ -18,6 +22,7 @@ import {
   QUALITY_MAP,
   getChordName,
   getChordPitchClasses,
+  getDiatonicChords,
   getNoteName,
   getRomanNumeral,
   simplifyChordQuality,
@@ -69,6 +74,12 @@ interface ChordStageProps {
   onAddToProgression: () => void;
   onToggleMic: () => void;
   onClearManual: () => void;
+  transposeOffset: number;
+  transposeOriginName: string | null;
+  onTransposeSemitones: (semitones: number) => void;
+  onStepKeyDegree: (delta: number) => void;
+  onJumpRelativeChord: () => void;
+  onResetTranspose: () => void;
 }
 
 const TIMBRES: Array<{ id: InstrumentTimbre; label: string }> = [
@@ -118,6 +129,12 @@ export default function ChordStage({
   onAddToProgression,
   onToggleMic,
   onClearManual,
+  transposeOffset,
+  transposeOriginName,
+  onTransposeSemitones,
+  onStepKeyDegree,
+  onJumpRelativeChord,
+  onResetTranspose,
 }: ChordStageProps) {
   const qualityObj = QUALITY_MAP[quality];
   const chordName = getChordName(root, quality, notePref, bass);
@@ -131,6 +148,56 @@ export default function ChordStage({
   const noteSpelling = pitchClasses.map((pc) => getNoteName(pc, notePref));
   const roman = getRomanNumeral(root, quality, keyRoot, keyMode);
   const keyLabel = `${getNoteName(keyRoot, notePref)} ${keyMode === 'major' ? 'Major' : 'Minor'}`;
+
+  // Preview targets for relative diatonic key-step & relative minor/major buttons
+  const diatonic = getDiatonicChords(keyRoot, keyMode);
+  const exactDegreeIdx = diatonic.findIndex((d) => d.root === root);
+  const useSeventh =
+    quality === 'maj7' || quality === 'min7' || quality === '7' || quality === 'm7b5';
+  const prevDegree =
+    exactDegreeIdx >= 0
+      ? diatonic[(exactDegreeIdx - 1 + diatonic.length) % diatonic.length]
+      : diatonic
+          .slice()
+          .reverse()
+          .find((d) => ((d.root - root + 12) % 12) !== 0 && ((root - d.root + 12) % 12) <= 2) ??
+        diatonic[diatonic.length - 1];
+  const nextDegree =
+    exactDegreeIdx >= 0
+      ? diatonic[(exactDegreeIdx + 1) % diatonic.length]
+      : diatonic.find((d) => ((d.root - root + 12) % 12) > 0 && ((d.root - root + 12) % 12) <= 2) ??
+        diatonic[0];
+  const prevStepLabel = getChordName(
+    prevDegree.root,
+    simplifyMode ? simplifyChordQuality(useSeventh ? prevDegree.seventhQuality : prevDegree.quality) : useSeventh ? prevDegree.seventhQuality : prevDegree.quality,
+    notePref
+  );
+  const nextStepLabel = getChordName(
+    nextDegree.root,
+    simplifyMode ? simplifyChordQuality(useSeventh ? nextDegree.seventhQuality : nextDegree.quality) : useSeventh ? nextDegree.seventhQuality : nextDegree.quality,
+    notePref
+  );
+  const isMinorQuality =
+    quality === 'min' || quality === 'min7' || quality === 'min6' || quality === 'm7b5' || quality === 'dim';
+  const relRoot = ((root + (isMinorQuality ? 3 : -3)) % 12 + 12) % 12;
+  const relQuality: ChordQualityId = isMinorQuality
+    ? quality === 'min7'
+      ? 'maj7'
+      : 'maj'
+    : quality === 'maj7'
+      ? 'min7'
+      : 'min';
+  const relLabel = getChordName(
+    relRoot,
+    simplifyMode ? simplifyChordQuality(relQuality) : relQuality,
+    notePref
+  );
+  const offsetLabel =
+    transposeOffset === 0
+      ? '0 st'
+      : transposeOffset > 0
+        ? `+${transposeOffset} st`
+        : `${transposeOffset} st`;
 
   const sourceHint =
     isMicActive
@@ -252,6 +319,113 @@ export default function ChordStage({
               <span>{isMicActive ? 'Stop Mic' : 'Mic Detect'}</span>
             </button>
           </div>
+        </div>
+
+        {/* Quick Transpose Strip: Semitone & Relative Key Steps */}
+        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-lg border border-[#2a2e37] bg-[#121418] px-3.5 py-2.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-[#6f7685] whitespace-nowrap shrink-0">
+            <ArrowLeftRight className="h-3.5 w-3.5 text-[#e5a13d]" aria-hidden="true" />
+            <span>Quick Transpose</span>
+          </div>
+
+          {/* Semitone Steps */}
+          <div className="flex items-center gap-1" role="group" aria-label="Transpose by semitones">
+            <button
+              type="button"
+              onClick={() => onTransposeSemitones(-2)}
+              title="Shift down a whole step (-2 semitones)"
+              className="h-7 rounded border border-[#2a2e37] bg-[#181a1f] px-2 font-mono text-[11px] text-[#a0a6b3] transition-colors hover:border-[#e5a13d] hover:text-[#f1f2f5] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              −2
+            </button>
+            <button
+              type="button"
+              onClick={() => onTransposeSemitones(-1)}
+              title="Shift down 1 semitone"
+              className="h-7 rounded border border-[#2a2e37] bg-[#181a1f] px-2 font-mono text-[11px] text-[#a0a6b3] transition-colors hover:border-[#e5a13d] hover:text-[#f1f2f5] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              −1
+            </button>
+            <span
+              className={`inline-flex h-7 min-w-[52px] items-center justify-center rounded px-2 font-mono text-[11px] font-medium tabular-nums whitespace-nowrap shrink-0 ${
+                transposeOffset !== 0
+                  ? 'bg-[#e5a13d]/15 text-[#e5a13d]'
+                  : 'bg-[#181a1f] text-[#6f7685]'
+              }`}
+              aria-live="polite"
+            >
+              {offsetLabel}
+            </span>
+            <button
+              type="button"
+              onClick={() => onTransposeSemitones(1)}
+              title="Shift up 1 semitone"
+              className="h-7 rounded border border-[#2a2e37] bg-[#181a1f] px-2 font-mono text-[11px] text-[#a0a6b3] transition-colors hover:border-[#e5a13d] hover:text-[#f1f2f5] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              +1
+            </button>
+            <button
+              type="button"
+              onClick={() => onTransposeSemitones(2)}
+              title="Shift up a whole step (+2 semitones)"
+              className="h-7 rounded border border-[#2a2e37] bg-[#181a1f] px-2 font-mono text-[11px] text-[#a0a6b3] transition-colors hover:border-[#e5a13d] hover:text-[#f1f2f5] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              +2
+            </button>
+          </div>
+
+          <span className="hidden h-4 w-px bg-[#2a2e37] sm:inline-block" aria-hidden="true" />
+
+          {/* Relative Key Steps */}
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Shift by relative key steps">
+            <span className="text-[11px] text-[#6f7685] whitespace-nowrap">{keyLabel}:</span>
+            <button
+              type="button"
+              onClick={() => onStepKeyDegree(-1)}
+              title={`Step down in ${keyLabel} to ${prevStepLabel}`}
+              className="inline-flex h-7 items-center gap-1 rounded border border-[#2a2e37] bg-[#181a1f] px-2 text-[11px] font-medium text-[#c7ccd6] transition-colors hover:border-[#5f97de] hover:text-[#98c1f5] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <ChevronLeft className="h-3 w-3" aria-hidden="true" />
+              <span className="font-mono">{prevStepLabel}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onStepKeyDegree(1)}
+              title={`Step up in ${keyLabel} to ${nextStepLabel}`}
+              className="inline-flex h-7 items-center gap-1 rounded border border-[#2a2e37] bg-[#181a1f] px-2 text-[11px] font-medium text-[#c7ccd6] transition-colors hover:border-[#5f97de] hover:text-[#98c1f5] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <span className="font-mono">{nextStepLabel}</span>
+              <ChevronRight className="h-3 w-3" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={onJumpRelativeChord}
+              title={`Jump to relative ${isMinorQuality ? 'major' : 'minor'} (${relLabel})`}
+              className="h-7 rounded border border-[#2a2e37] bg-[#181a1f] px-2 text-[11px] font-medium text-[#a0a6b3] transition-colors hover:border-[#5f97de] hover:text-[#98c1f5] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              Rel <span className="font-mono text-[#98c1f5]">{relLabel}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onTransposeSemitones(7)}
+              title={`Shift up a fifth (+7 semitones) to ${getChordName(((root + 7) % 12 + 12) % 12, quality, notePref)}`}
+              className="h-7 rounded border border-[#2a2e37] bg-[#181a1f] px-2 font-mono text-[11px] text-[#a0a6b3] transition-colors hover:border-[#5f97de] hover:text-[#98c1f5] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              +5th
+            </button>
+          </div>
+
+          {transposeOriginName && (
+            <button
+              type="button"
+              onClick={onResetTranspose}
+              title={`Reset back to ${transposeOriginName}`}
+              className="ml-auto inline-flex h-7 items-center gap-1 rounded border border-[#393f4b] px-2 text-[11px] font-medium text-[#e5a13d] transition-colors hover:border-[#e5a13d] hover:bg-[#e5a13d]/10 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+              <span>Reset ({transposeOriginName})</span>
+            </button>
+          )}
         </div>
 
         {/* Live Microphone Feedback Bar */}

@@ -11,6 +11,8 @@ import {
   PROGRESSION_PRESETS,
   ProgressionSlot,
   createSlotId,
+  getChordName,
+  getDiatonicChords,
   getGuitarVoicings,
   getPianoChordMidi,
   identifyChordFromMidi,
@@ -62,6 +64,12 @@ export default function ChordStudioApp() {
   const [quality, setQuality] = useState<ChordQualityId>('maj7');
   const [bass, setBass] = useState<number | undefined>(undefined);
   const [notePref, setNotePref] = useState<NotePreference>('sharp');
+  const [quickTransposeOffset, setQuickTransposeOffset] = useState<number>(0);
+  const [quickTransposeOrigin, setQuickTransposeOrigin] = useState<{
+    root: number;
+    quality: ChordQualityId;
+    bass?: number;
+  } | null>(null);
 
   // Key context
   const [keyRoot, setKeyRoot] = useState<number>(0);
@@ -277,6 +285,8 @@ export default function ChordStudioApp() {
   const handleSelectRoot = (newRoot: number) => {
     setManualNotes([]);
     setBass(undefined);
+    setQuickTransposeOffset(0);
+    setQuickTransposeOrigin(null);
     setRoot(newRoot);
     setVoicingIndex(0);
     setPianoInversion(0);
@@ -286,11 +296,149 @@ export default function ChordStudioApp() {
   const handleSelectQuality = (newQuality: ChordQualityId) => {
     setManualNotes([]);
     setBass(undefined);
+    setQuickTransposeOffset(0);
+    setQuickTransposeOrigin(null);
     setQuality(newQuality);
     setVoicingIndex(0);
     setPianoInversion(0);
     playChordInstant(root, newQuality, 0);
   };
+
+  const captureTransposeOrigin = () => {
+    if (!quickTransposeOrigin) {
+      setQuickTransposeOrigin({
+        root: displayedRoot,
+        quality: rawDisplayedQuality,
+        bass: displayedBass,
+      });
+    }
+  };
+
+  const handleTransposeSemitones = (semitones: number) => {
+    captureTransposeOrigin();
+    const nextRoot = ((displayedRoot + semitones) % 12 + 12) % 12;
+    const nextBass =
+      displayedBass !== undefined
+        ? ((displayedBass + semitones) % 12 + 12) % 12
+        : undefined;
+    const nextQuality = rawDisplayedQuality;
+    setManualNotes([]);
+    setRoot(nextRoot);
+    setQuality(nextQuality);
+    setBass(nextBass);
+    setVoicingIndex(0);
+    setPianoInversion(0);
+    setQuickTransposeOffset((prev) => {
+      const raw = prev + semitones;
+      return raw > 11 || raw < -11 ? ((raw + 12) % 24) - 12 : raw;
+    });
+    playChordInstant(nextRoot, simplifyMode ? simplifyChordQuality(nextQuality) : nextQuality, 0);
+  };
+
+  const handleStepKeyDegree = (delta: number) => {
+    captureTransposeOrigin();
+    const diatonic = getDiatonicChords(keyRoot, keyMode);
+    const exactIdx = diatonic.findIndex((d) => d.root === displayedRoot);
+    const target =
+      delta < 0
+        ? exactIdx >= 0
+          ? diatonic[(exactIdx - 1 + diatonic.length) % diatonic.length]
+          : diatonic
+              .slice()
+              .reverse()
+              .find(
+                (d) =>
+                  ((d.root - displayedRoot + 12) % 12) !== 0 &&
+                  ((displayedRoot - d.root + 12) % 12) <= 2
+              ) ?? diatonic[diatonic.length - 1]
+        : exactIdx >= 0
+          ? diatonic[(exactIdx + 1) % diatonic.length]
+          : diatonic.find(
+              (d) =>
+                ((d.root - displayedRoot + 12) % 12) > 0 &&
+                ((d.root - displayedRoot + 12) % 12) <= 2
+            ) ?? diatonic[0];
+
+    const useSeventh =
+      rawDisplayedQuality === 'maj7' ||
+      rawDisplayedQuality === 'min7' ||
+      rawDisplayedQuality === '7' ||
+      rawDisplayedQuality === 'm7b5';
+    const nextQuality = useSeventh ? target.seventhQuality : target.quality;
+    const signedStep = ((target.root - displayedRoot + 18) % 12) - 6;
+
+    setManualNotes([]);
+    setBass(undefined);
+    setRoot(target.root);
+    setQuality(nextQuality);
+    setVoicingIndex(0);
+    setPianoInversion(0);
+    setQuickTransposeOffset((prev) => {
+      const raw = prev + signedStep;
+      return raw > 11 || raw < -11 ? ((raw + 12) % 24) - 12 : raw;
+    });
+    playChordInstant(target.root, simplifyMode ? simplifyChordQuality(nextQuality) : nextQuality, 0);
+  };
+
+  const handleJumpRelativeChord = () => {
+    captureTransposeOrigin();
+    const isMinor =
+      rawDisplayedQuality === 'min' ||
+      rawDisplayedQuality === 'min7' ||
+      rawDisplayedQuality === 'min6' ||
+      rawDisplayedQuality === 'm7b5' ||
+      rawDisplayedQuality === 'dim';
+    const delta = isMinor ? 3 : -3;
+    const nextRoot = ((displayedRoot + delta) % 12 + 12) % 12;
+    const nextQuality: ChordQualityId = isMinor
+      ? rawDisplayedQuality === 'min7'
+        ? 'maj7'
+        : 'maj'
+      : rawDisplayedQuality === 'maj7'
+        ? 'min7'
+        : 'min';
+
+    setManualNotes([]);
+    setBass(undefined);
+    setRoot(nextRoot);
+    setQuality(nextQuality);
+    setVoicingIndex(0);
+    setPianoInversion(0);
+    setQuickTransposeOffset((prev) => {
+      const raw = prev + delta;
+      return raw > 11 || raw < -11 ? ((raw + 12) % 24) - 12 : raw;
+    });
+    playChordInstant(nextRoot, simplifyMode ? simplifyChordQuality(nextQuality) : nextQuality, 0);
+  };
+
+  const handleResetTranspose = () => {
+    if (!quickTransposeOrigin) return;
+    const { root: oRoot, quality: oQuality, bass: oBass } = quickTransposeOrigin;
+    setManualNotes([]);
+    setRoot(oRoot);
+    setQuality(oQuality);
+    setBass(oBass);
+    setVoicingIndex(0);
+    setPianoInversion(0);
+    setQuickTransposeOffset(0);
+    setQuickTransposeOrigin(null);
+    playChordInstant(oRoot, simplifyMode ? simplifyChordQuality(oQuality) : oQuality, 0);
+  };
+
+  const transposeOriginName =
+    quickTransposeOrigin &&
+    (quickTransposeOrigin.root !== displayedRoot ||
+      quickTransposeOrigin.quality !== rawDisplayedQuality ||
+      quickTransposeOrigin.bass !== displayedBass)
+      ? getChordName(
+          quickTransposeOrigin.root,
+          simplifyMode
+            ? simplifyChordQuality(quickTransposeOrigin.quality)
+            : quickTransposeOrigin.quality,
+          notePref,
+          quickTransposeOrigin.bass
+        )
+      : null;
 
   const handleManualNoteToggle = useCallback(
     (midi: number, sourceTimbre: InstrumentTimbre) => {
@@ -639,6 +787,12 @@ export default function ChordStudioApp() {
                 onAddToProgression={() => handleAddChord(displayedRoot, displayedQuality, 4)}
                 onToggleMic={() => void handleToggleMic()}
                 onClearManual={() => setManualNotes([])}
+                transposeOffset={quickTransposeOffset}
+                transposeOriginName={transposeOriginName}
+                onTransposeSemitones={handleTransposeSemitones}
+                onStepKeyDegree={handleStepKeyDegree}
+                onJumpRelativeChord={handleJumpRelativeChord}
+                onResetTranspose={handleResetTranspose}
               />
 
               {/* Real-Time Piano Keyboard + Toggleable Guitar Fretboard Stage */}
